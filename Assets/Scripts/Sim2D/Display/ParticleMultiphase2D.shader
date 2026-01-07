@@ -42,6 +42,9 @@ Shader "Instanced/Particle2D" {
 				float Temperature;
 				float ThermalExpansionCoefficient;
 
+				float SmoothingRadius;
+				int ParticlesPerKernel;
+
 			};
 			StructuredBuffer<ParticleProperty> ParticleProperties;
 			//StructuredBuffer<float> RestDensities;
@@ -81,11 +84,20 @@ Shader "Instanced/Particle2D" {
 				{
 					displayVar = ParticleProperties[instanceID].Temperature;
 				}
-				else // Colour
+
+				else if(displayProperty == 4)
 				{
 					displayVar = ParticleProperties[instanceID].Colour;
 				}
 
+				else if(displayProperty == 5)
+				{
+					displayVar = (float)ParticleProperties[instanceID].ParticlesPerKernel;
+				}
+				else if(displayProperty == 6)
+				{
+					displayVar = ParticleProperties[instanceID].SmoothingRadius;
+				}
 
 
 

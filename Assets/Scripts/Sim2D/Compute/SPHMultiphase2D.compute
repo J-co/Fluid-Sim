@@ -25,7 +25,9 @@ struct ParticleProperty
 	float ViscosityStrength;
     float Temperature;
     float ThermalExpansionCoefficient;
-
+	
+    float SmoothingRadius;
+    int ParticlePerKernel;
 };
 
 // Buffers
@@ -48,11 +50,11 @@ const uint numParticles;
 const float gravity;
 const float deltaTime;
 const float collisionDamping;
-const float smoothingRadius;
-//const float restDensity;
-//const float pressureMultiplier;
-//const float nearPressureMultiplier;
-//const float viscosityStrength;
+const float smoothingRadiusMax;
+const float smoothingRadiusMin;
+const int desiredParticlesPerKernel;
+
+
 const float2 boundsSize;
 const float2 interactionInputPoint;
 const float interactionInputStrength;
@@ -88,20 +90,22 @@ float NearDensityDerivative(float dst, float radius)
 
 float ViscosityKernel(float dst, float radius)
 {
-	return SmoothingKernelPoly6(dst, smoothingRadius);
+	return SmoothingKernelPoly6(dst, radius);
 }
 
 float TemperatureKernel(float dst, float radius)
 {
-    return SmoothingKernelPoly6(dst, smoothingRadius);
+    return SmoothingKernelPoly6(dst, radius);
 }
 
-float2 CalculateDensity(float2 pos)
+float2 CalculateDensity(float2 pos, float smoothingRadius, out int neighbourCount)
 {
 	int2 originCell = GetCell2D(pos, smoothingRadius);
 	float sqrRadius = smoothingRadius * smoothingRadius;
 	float density = 0;
 	float nearDensity = 0;
+	
+    int neighbourCountValue = 0;
 
 	// Neighbour search
 	for (int i = 0; i < 9; i++)
@@ -128,12 +132,16 @@ float2 CalculateDensity(float2 pos)
 
 			// Calculate density and near density
 			float dst = sqrt(sqrDstToNeighbour);
-			density += DensityKernel(dst, smoothingRadius);
-			nearDensity += NearDensityKernel(dst, smoothingRadius);
-		}
-	}
-
-	return float2(density, nearDensity);
+			
+            float neighbourSmoothingRadius = ParticleProperties[neighbourIndex].SmoothingRadius;
+            density += 0.5*(DensityKernel(dst, smoothingRadius) + DensityKernel(dst, neighbourSmoothingRadius));
+            nearDensity += 0.5 * (NearDensityKernel(dst, smoothingRadius) + NearDensityKernel(dst, neighbourSmoothingRadius));
+            neighbourCountValue++;
+        }
+        
+    }
+    neighbourCount = neighbourCountValue;
+    return float2(density, nearDensity);
 }
 
 float PressureFromDensity(float density, float restDensity, float pressureMultiplier)
@@ -248,6 +256,7 @@ void UpdateSpatialHash (uint3 id : SV_DispatchThreadID)
 	if (id.x >= numParticles) return;
 	
 	uint index = id.x;
+    float smoothingRadius = ParticleProperties[index].SmoothingRadius;
 	int2 cell = GetCell2D(PredictedPositions[index], smoothingRadius);
 	uint hash = HashCell2D(cell);
 	uint key = KeyFromHash(hash, numParticles);
@@ -298,13 +307,19 @@ void CalculateDensities (uint3 id : SV_DispatchThreadID)
 	if (id.x >= numParticles) return;
 
 	float2 pos = PredictedPositions[id.x];
-	Densities[id.x] = CalculateDensity(pos);
+    float smoothingRadius = ParticleProperties[id.x].SmoothingRadius;
+    int neighbourCount;
+    Densities[id.x] = CalculateDensity(pos, smoothingRadius, neighbourCount);
+    ParticleProperties[id.x].ParticlePerKernel = neighbourCount;
+    
 }
 
 [numthreads(NumThreads,1,1)]
 void CalculatePressureForce (uint3 id : SV_DispatchThreadID)
 {
 	if (id.x >= numParticles) return;
+	
+    float smoothingRadius = ParticleProperties[id.x].SmoothingRadius;
 
 	float density = Densities[id.x][0];
 	float densityNear = Densities[id.x][1];
@@ -344,9 +359,12 @@ void CalculatePressureForce (uint3 id : SV_DispatchThreadID)
 			float2 neighbourPos = PredictedPositions[neighbourIndex];
 			float2 offsetToNeighbour = neighbourPos - pos;
 			float sqrDstToNeighbour = dot(offsetToNeighbour, offsetToNeighbour);
-
+			
+            float neighbourSmoothingRadius = ParticleProperties[neighbourIndex].SmoothingRadius;
+            float maxSqrRadius = max(smoothingRadius * smoothingRadius, neighbourSmoothingRadius * neighbourSmoothingRadius);
 			// Skip if not within radius
-			if (sqrDstToNeighbour > sqrRadius) continue;
+            if (sqrDstToNeighbour > maxSqrRadius) continue;
+               
 
 			// Calculate pressure force
 			float dst = sqrt(sqrDstToNeighbour);
@@ -365,8 +383,10 @@ void CalculatePressureForce (uint3 id : SV_DispatchThreadID)
 			float sharedNearPressure = (nearPressure + neighbourNearPressure) * 0.5;
 			
             float neighbourMass = ParticleProperties[neighbourIndex].Mass;
-            pressureForce += dirToNeighbour * DensityDerivative(dst, smoothingRadius) * sharedPressure * neighbourMass / neighbourDensity;
-            pressureForce += dirToNeighbour * NearDensityDerivative(dst, smoothingRadius) * sharedNearPressure * neighbourMass / neighbourNearDensity;
+			
+            
+            pressureForce += dirToNeighbour * 0.5 * (DensityDerivative(dst, smoothingRadius) + DensityDerivative(dst, neighbourSmoothingRadius)) * sharedPressure * neighbourMass / neighbourDensity;
+            pressureForce += dirToNeighbour * 0.5 * (NearDensityDerivative(dst, smoothingRadius) + NearDensityDerivative(dst, neighbourSmoothingRadius)) * sharedNearPressure * neighbourMass / neighbourNearDensity;
         }
 	}
     float2 acceleration = pressureForce / density;
@@ -380,7 +400,7 @@ void CalculateViscosity (uint3 id : SV_DispatchThreadID)
 {
 	if (id.x >= numParticles) return;
 	
-	
+    float smoothingRadius = ParticleProperties[id.x].SmoothingRadius;
 	float2 pos = PredictedPositions[id.x];
 	int2 originCell = GetCell2D(pos, smoothingRadius);
 	float sqrRadius = smoothingRadius * smoothingRadius;
@@ -442,6 +462,7 @@ void CalculateTemperature(uint3 id : SV_DispatchThreadID)
     if (id.x >= numParticles)
         return;
 	
+    float smoothingRadius = ParticleProperties[id.x].SmoothingRadius;
     bool skipDiffusion = false;
 	if(!skipDiffusion)
     {
@@ -483,7 +504,7 @@ void CalculateTemperature(uint3 id : SV_DispatchThreadID)
                     continue;
 
                 float dst = sqrt(sqrDstToNeighbour);
-                float2 neighbourTemp = ParticleProperties[neighbourIndex].Temperature;
+                float neighbourTemp = ParticleProperties[neighbourIndex].Temperature;
                 float neighbourMass = ParticleProperties[neighbourIndex].Mass;
                 float neighbourDensity = Densities[neighbourIndex][0];
                 DeltaTemperature += neighbourMass / neighbourDensity * (neighbourTemp - temp) * TemperatureKernel(dst, smoothingRadius);
@@ -509,4 +530,43 @@ void UpdatePositions(uint3 id : SV_DispatchThreadID)
 
     Positions[id.x] += Velocities[id.x] * deltaTime;
     HandleCollisions(id.x);
+	
+	
+    float smoothingRadius = ParticleProperties[id.x].SmoothingRadius;
+    int neighbourCount = ParticleProperties[id.x].ParticlePerKernel;
+    //float newSmoothingRadius = smoothingRadius - 0.01 * (neighbourCount - desiredParticlesPerKernel)/desiredParticlesPerKernel;
+	
+    float newSmoothingRadius = (1.0 - 0.5 * (Densities[id.x][0] / ParticleProperties[id.x].RestDensityVar - 1.0)) * smoothingRadius;
+	
+    if (newSmoothingRadius < smoothingRadiusMin)
+    {
+        newSmoothingRadius = smoothingRadiusMin;
+    }
+    if (newSmoothingRadius > smoothingRadiusMax)
+    {
+        newSmoothingRadius = smoothingRadiusMax;
+    }
+    ParticleProperties[id.x].SmoothingRadius = newSmoothingRadius;
+	
+    //if (neighbourCount > 1.5*desiredParticlesPerKernel)
+    //{
+    //    newSmoothingRadius = smoothingRadius - 0.05;
+    //    if (newSmoothingRadius < smoothingRadiusMin)
+    //    {
+   //         newSmoothingRadius = smoothingRadiusMin;
+   //     }
+		
+   //     ParticleProperties[id.x].SmoothingRadius = newSmoothingRadius;
+		
+  //  }
+   // else if (neighbourCount < 0.5*desiredParticlesPerKernel)
+  //  {
+    //    newSmoothingRadius = smoothingRadius + 0.05;
+    //    if (newSmoothingRadius > smoothingRadiusMax)
+      //  {
+     //       newSmoothingRadius = smoothingRadiusMax;
+     //   }
+		
+    //    ParticleProperties[id.x].SmoothingRadius = newSmoothingRadius;
+    //}
 }

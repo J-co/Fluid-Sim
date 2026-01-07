@@ -285,40 +285,29 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0141aaf4ad9644b8a3f62b474f6cc51, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Spawner2DMultiphase
-  spawnDensity: 400
+  spawnDensity: 800
   numberOfPhases: 1
   particleProperties:
   - Mass: 1
-    Colour: 0
+    Colour: 1
     RestDensityRef: 600
     RestDensityVar: 600
     PressureMultipliers:
       x: 100
       y: 20
-    ViscosityStrength: 0
+    ViscosityStrength: 0.05
     Temperature: 300
     ThermalExpansionCoefficient: 0.001
-  - Mass: 1
-    Colour: 1
-    RestDensityRef: 300
-    RestDensityVar: 300
-    PressureMultipliers:
-      x: 100
-      y: 20
-    ViscosityStrength: 0
-    Temperature: 300
-    ThermalExpansionCoefficient: 0.001
+    SmoothingRadius: 0.5
+    ParticlePerKernel: 0
   initialVelocity: {x: 0, y: 0}
   jitterStr: 0.03
   spawnRegions:
-  - position: {x: -5.25, y: 2.35}
-    size: {x: 4.71, y: 3.4}
-    debugCol: {r: 0.9433962, g: 0.004449993, b: 0.004449993, a: 0}
   - position: {x: 5.53, y: 2.35}
     size: {x: 4.71, y: 3.4}
     debugCol: {r: 0.038047332, g: 0.8615598, b: 0.8962264, a: 0}
   showSpawnBoundsGizmos: 1
-  spawnParticleCount: 13110
+  spawnParticleCount: 12998
 --- !u!114 &483517595
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -336,13 +325,15 @@ MonoBehaviour:
   iterationsPerFrame: 3
   gravity: -10
   collisionDamping: 0.5
-  smoothingRadius: 0.5
+  smoothingRadiusMax: 0.5
+  smoothingRadiusMin: 0.25
+  desiredParticlesPerKernel: 128
   boundsSize: {x: 17.1, y: 9.3}
   obstacleSize: {x: 3, y: 3}
   obstacleCentre: {x: 3, y: -2.5}
   heatSourcePosition: {x: 7, y: -3}
-  heatSourceTemperature: 900
-  heatSourceRadius: 1
+  heatSourceTemperature: 300
+  heatSourceRadius: 0
   interactionRadius: 2.5
   interactionStrength: 75
   compute: {fileID: 7200000, guid: 0eaa111fbc3f1477d8ed70eec88d171f, type: 3}
@@ -410,7 +401,7 @@ MonoBehaviour:
     m_NumAlphaKeys: 2
   gradientResolution: 64
   displayMax: 1
-  selectedProperty: 0
+  selectedProperty: 6
 --- !u!1 &963194225
 GameObject:
   m_ObjectHideFlags: 0

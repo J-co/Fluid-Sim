@@ -27,7 +27,9 @@ namespace Seb.Fluid2D.Rendering
             Velocity,
             Pressure,
             Temperature,
-			Colour
+			Colour,
+			ParticlePerKernel,
+            SmoothingRadius
         }
 
         public SelectedProperty selectedProperty;

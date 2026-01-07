@@ -18,4 +18,7 @@ using Unity.Mathematics;
         public float Temperature;
         public float ThermalExpansionCoefficient;
 
+        public float SmoothingRadius;
+        public int ParticlePerKernel;
+
 }

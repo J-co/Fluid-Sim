@@ -16,9 +16,11 @@ namespace Seb.Fluid2D.Simulation
 		public int iterationsPerFrame;
 		public float gravity;
 		[Range(0, 1)] public float collisionDamping = 0.95f;
-		public float smoothingRadius = 2;
+		public float smoothingRadiusMax = 2;
+		public float smoothingRadiusMin = 1.5f;
+		public int desiredParticlesPerKernel = 128;
 
-		public Vector2 boundsSize;
+        public Vector2 boundsSize;
 		public Vector2 obstacleSize;
 		public Vector2 obstacleCentre;
 
@@ -142,9 +144,9 @@ namespace Seb.Fluid2D.Simulation
 			ComputeHelper.SetBuffer(compute, positionBuffer, "Positions", externalForcesKernel, updatePositionKernel, temperatureKernel, reorderKernel, copybackKernel);
 			ComputeHelper.SetBuffer(compute, predictedPositionBuffer, "PredictedPositions", externalForcesKernel, spatialHashKernel, densityKernel, pressureKernel, viscosityKernel, temperatureKernel, reorderKernel, copybackKernel);
 			ComputeHelper.SetBuffer(compute, velocityBuffer, "Velocities", externalForcesKernel, pressureKernel, viscosityKernel, updatePositionKernel, reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, densityBuffer, "Densities", densityKernel, pressureKernel, viscosityKernel, temperatureKernel);
+			ComputeHelper.SetBuffer(compute, densityBuffer, "Densities", densityKernel, pressureKernel, viscosityKernel, temperatureKernel, updatePositionKernel);
             //ComputeHelper.SetBuffer(compute, restDensityVarBuffer, "RestDensitiesVar", pressureKernel, viscosityKernel, temperatureKernel);
-            ComputeHelper.SetBuffer(compute, particlePropertyBuffer, "ParticleProperties", pressureKernel, viscosityKernel, temperatureKernel, reorderKernel, copybackKernel);
+            ComputeHelper.SetBuffer(compute, particlePropertyBuffer, "ParticleProperties", densityKernel, pressureKernel, viscosityKernel, temperatureKernel, updatePositionKernel, spatialHashKernel,reorderKernel, copybackKernel);
             
 			ComputeHelper.SetBuffer(compute, spatialHash.SpatialIndices, "SortedIndices", spatialHashKernel, reorderKernel);
 			ComputeHelper.SetBuffer(compute, spatialHash.SpatialOffsets, "SpatialOffsets", spatialHashKernel, densityKernel, pressureKernel, viscosityKernel, temperatureKernel);
@@ -219,7 +221,9 @@ namespace Seb.Fluid2D.Simulation
 			compute.SetFloat("deltaTime", deltaTime);
 			compute.SetFloat("gravity", gravity);
 			compute.SetFloat("collisionDamping", collisionDamping);
-			compute.SetFloat("smoothingRadius", smoothingRadius);
+			compute.SetFloat("smoothingRadiusMax", smoothingRadiusMax);
+			compute.SetFloat("smoothingRadiusMin", smoothingRadiusMin);
+			compute.SetInt("desiredParticlesPerKernel", desiredParticlesPerKernel);
 
             //spawnData = spawner2D.GetSpawnData();
             //particlePropertyBuffer.SetData(spawnData.particleProperties);
@@ -238,11 +242,14 @@ namespace Seb.Fluid2D.Simulation
 			compute.SetFloat("heatSourceTemperature", heatSourceTemperature);
 			compute.SetFloat("heatSourceRadius", heatSourceRadius);
 
+
+			/*
             compute.SetFloat("Poly6ScalingFactor", 4 / (Mathf.PI * Mathf.Pow(smoothingRadius, 8)));
 			compute.SetFloat("SpikyPow3ScalingFactor", 10 / (Mathf.PI * Mathf.Pow(smoothingRadius, 5)));
 			compute.SetFloat("SpikyPow2ScalingFactor", 6 / (Mathf.PI * Mathf.Pow(smoothingRadius, 4)));
 			compute.SetFloat("SpikyPow3DerivativeScalingFactor", 30 / (Mathf.Pow(smoothingRadius, 5) * Mathf.PI));
 			compute.SetFloat("SpikyPow2DerivativeScalingFactor", 12 / (Mathf.Pow(smoothingRadius, 4) * Mathf.PI));
+			*/
 
 			// Mouse interaction settings:
 			Vector2 mousePos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
