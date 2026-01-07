@@ -21,14 +21,37 @@ Shader "Instanced/Particle2D" {
 			StructuredBuffer<float2> Positions2D;
 			StructuredBuffer<float2> Velocities;
 			StructuredBuffer<float2> DensityData;
-			StructuredBuffer<float> TargetDensities;
-			StructuredBuffer<float2> PressureMultipliers;
-			StructuredBuffer<float> ViscosityStrengths;
+			//enum SelectedProperty;
+			//{
+			//	Density,
+			//	Velocity,
+			//	Pressure,
+			//	Temperature,
+			//	Colour
+			//};
+			int displayProperty;
+
+			struct ParticleProperty
+			{
+				float Mass;
+				float Colour;
+				float RestDensityRef;
+				float RestDensityVar;
+				float2 PressureMultipliers; // PMult, Near P Mult
+				float ViscosityStrength;
+				float Temperature;
+				float ThermalExpansionCoefficient;
+
+			};
+			StructuredBuffer<ParticleProperty> ParticleProperties;
+			//StructuredBuffer<float> RestDensities;
+			//StructuredBuffer<float2> PressureMultipliers;
+			//StructuredBuffer<float> ViscosityStrengths;
 			float scale;
 			float4 colA;
 			Texture2D<float4> ColourMap;
 			SamplerState linear_clamp_sampler;
-			float velocityMax;
+			float displayMax;
 
 			struct v2f
 			{
@@ -40,13 +63,34 @@ Shader "Instanced/Particle2D" {
 			v2f vert (appdata_full v, uint instanceID : SV_InstanceID)
 			{
 				//float speed = length(Velocities[instanceID]);
-				float speed = TargetDensities[instanceID];
-				//float speed = length(PressureMultipliers[instanceID]);
-				//float speed = ViscosityStrengths[instanceID];
+				
+				float displayVar;
+				if(displayProperty == 0)
+				{
+					displayVar = DensityData[instanceID].x;
+				}
+				else if(displayProperty == 1)
+				{
+					displayVar = length(Velocities[instanceID]);
+				}
+				else if(displayProperty == 2)
+				{
+					displayVar = ParticleProperties[instanceID].PressureMultipliers.x;
+				}
+				else if(displayProperty == 3)
+				{
+					displayVar = ParticleProperties[instanceID].Temperature;
+				}
+				else // Colour
+				{
+					displayVar = ParticleProperties[instanceID].Colour;
+				}
 
 
-				float speedT = saturate(speed / velocityMax);
-				float colT = speedT;
+
+
+				float varT = saturate(displayVar / displayMax);
+				float colT = varT;
 
 
 

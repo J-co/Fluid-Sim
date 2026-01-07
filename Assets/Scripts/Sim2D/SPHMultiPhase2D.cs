@@ -17,15 +17,16 @@ namespace Seb.Fluid2D.Simulation
 		public float gravity;
 		[Range(0, 1)] public float collisionDamping = 0.95f;
 		public float smoothingRadius = 2;
-		//public float targetDensity;
-		//public float pressureMultiplier;
-		//public float nearPressureMultiplier;
-		//public float viscosityStrength;
+
 		public Vector2 boundsSize;
 		public Vector2 obstacleSize;
 		public Vector2 obstacleCentre;
 
-		[Header("Interaction Settings")]
+		public Vector2 heatSourcePosition;
+		public float heatSourceTemperature;
+        public float heatSourceRadius;
+
+        [Header("Interaction Settings")]
 		public float interactionRadius;
 
 		public float interactionStrength;
@@ -40,21 +41,39 @@ namespace Seb.Fluid2D.Simulation
 		public ComputeBuffer velocityBuffer { get; private set; }
 		public ComputeBuffer densityBuffer { get; private set; }
 
-		public ComputeBuffer targetDensityBuffer { get; private set; }
-		public ComputeBuffer pressureMultiplierBuffer { get; private set; }
-		public ComputeBuffer viscosityStrengthBuffer { get; private set; }
 
-		ComputeBuffer sortTarget_Position;
+
+        /*public struct ParticleProperty
+        {
+            public float Mass;
+            public float Colour;
+            public float RestDensity;
+            public float2 PressureMultipliers; // PMult, Near P Mult
+            public float ViscosityStrength;
+        };
+		*/
+		public ComputeBuffer particlePropertyBuffer { get; private set; }
+
+		//public ComputeBuffer restDensityVarBuffer { get; private set; }
+		//public ComputeBuffer sortTarget_restDensityVarBuffer { get; private set; }
+
+        //public ComputeBuffer restDensityBuffer { get; private set; }
+        //public ComputeBuffer pressureMultiplierBuffer { get; private set; }
+        //public ComputeBuffer viscosityStrengthBuffer { get; private set; }
+
+        ComputeBuffer sortTarget_Position;
 		ComputeBuffer sortTarget_PredicitedPosition;
 		ComputeBuffer sortTarget_Velocity;
 
-		ComputeBuffer sortTarget_targetDensity;
-		ComputeBuffer sortTarget_pressureMultiplier;
-		ComputeBuffer sortTarget_viscosityStrength;
+		//ComputeBuffer sortTarget_restDensity;
+		//ComputeBuffer sortTarget_pressureMultiplier;
+		//ComputeBuffer sortTarget_viscosityStrength;
+
+	    ComputeBuffer sortTarget_ParticlePropertyBuffer;
 
 
 
-		ComputeBuffer predictedPositionBuffer;
+        ComputeBuffer predictedPositionBuffer;
 		SpatialHash spatialHash;
 
 		// Kernel IDs
@@ -65,10 +84,12 @@ namespace Seb.Fluid2D.Simulation
 		const int densityKernel = 4;
 		const int pressureKernel = 5;
 		const int viscosityKernel = 6;
-		const int updatePositionKernel = 7;
+		const int temperatureKernel = 7;
+        const int updatePositionKernel = 8;
 
-		// State
-		bool isPaused;
+
+        // State
+        bool isPaused;
 		Spawner2DMultiphase.ParticleSpawnData spawnData;
 		bool pauseNextFrame;
 
@@ -97,50 +118,46 @@ namespace Seb.Fluid2D.Simulation
 			velocityBuffer = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
 			densityBuffer = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
 
-			targetDensityBuffer = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
-			pressureMultiplierBuffer = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
-			viscosityStrengthBuffer = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
+            //restDensityVarBuffer = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
+			//pressureMultiplierBuffer = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
+			//viscosityStrengthBuffer = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
 
+			particlePropertyBuffer = ComputeHelper.CreateStructuredBuffer<ParticleProperty>(numParticles);
 
-
-			sortTarget_Position = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
+            sortTarget_Position = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
 			sortTarget_PredicitedPosition = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
 			sortTarget_Velocity = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
 
-			sortTarget_targetDensity = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
-			sortTarget_pressureMultiplier = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
-			sortTarget_viscosityStrength = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
+            //sortTarget_restDensityVarBuffer = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
+			//sortTarget_pressureMultiplier = ComputeHelper.CreateStructuredBuffer<float2>(numParticles);
+			//sortTarget_viscosityStrength = ComputeHelper.CreateStructuredBuffer<float>(numParticles);
+			sortTarget_ParticlePropertyBuffer = ComputeHelper.CreateStructuredBuffer<ParticleProperty>(numParticles);
 
 
-			// Set buffer data
-			SetInitialBufferData(spawnData);
+            // Set buffer data
+
+            SetInitialBufferData(spawnData);
 
 			// Init compute
-			ComputeHelper.SetBuffer(compute, positionBuffer, "Positions", externalForcesKernel, updatePositionKernel, reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, predictedPositionBuffer, "PredictedPositions", externalForcesKernel, spatialHashKernel, densityKernel, pressureKernel, viscosityKernel, reorderKernel, copybackKernel);
+			ComputeHelper.SetBuffer(compute, positionBuffer, "Positions", externalForcesKernel, updatePositionKernel, temperatureKernel, reorderKernel, copybackKernel);
+			ComputeHelper.SetBuffer(compute, predictedPositionBuffer, "PredictedPositions", externalForcesKernel, spatialHashKernel, densityKernel, pressureKernel, viscosityKernel, temperatureKernel, reorderKernel, copybackKernel);
 			ComputeHelper.SetBuffer(compute, velocityBuffer, "Velocities", externalForcesKernel, pressureKernel, viscosityKernel, updatePositionKernel, reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, densityBuffer, "Densities", densityKernel, pressureKernel, viscosityKernel);
-
-
-			ComputeHelper.SetBuffer(compute, targetDensityBuffer, "TargetDensities", pressureKernel,reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, pressureMultiplierBuffer, "PressureMultipliers", pressureKernel,reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, viscosityStrengthBuffer, "ViscosityStrengths", viscosityKernel,reorderKernel, copybackKernel);
-
-
+			ComputeHelper.SetBuffer(compute, densityBuffer, "Densities", densityKernel, pressureKernel, viscosityKernel, temperatureKernel);
+            //ComputeHelper.SetBuffer(compute, restDensityVarBuffer, "RestDensitiesVar", pressureKernel, viscosityKernel, temperatureKernel);
+            ComputeHelper.SetBuffer(compute, particlePropertyBuffer, "ParticleProperties", pressureKernel, viscosityKernel, temperatureKernel, reorderKernel, copybackKernel);
+            
 			ComputeHelper.SetBuffer(compute, spatialHash.SpatialIndices, "SortedIndices", spatialHashKernel, reorderKernel);
-			ComputeHelper.SetBuffer(compute, spatialHash.SpatialOffsets, "SpatialOffsets", spatialHashKernel, densityKernel, pressureKernel, viscosityKernel);
-			ComputeHelper.SetBuffer(compute, spatialHash.SpatialKeys, "SpatialKeys", spatialHashKernel, densityKernel, pressureKernel, viscosityKernel);
+			ComputeHelper.SetBuffer(compute, spatialHash.SpatialOffsets, "SpatialOffsets", spatialHashKernel, densityKernel, pressureKernel, viscosityKernel, temperatureKernel);
+			ComputeHelper.SetBuffer(compute, spatialHash.SpatialKeys, "SpatialKeys", spatialHashKernel, densityKernel, pressureKernel, viscosityKernel, temperatureKernel);
 
 			ComputeHelper.SetBuffer(compute, sortTarget_Position, "SortTarget_Positions", reorderKernel, copybackKernel);
 			ComputeHelper.SetBuffer(compute, sortTarget_PredicitedPosition, "SortTarget_PredictedPositions", reorderKernel, copybackKernel);
 			ComputeHelper.SetBuffer(compute, sortTarget_Velocity, "SortTarget_Velocities", reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, sortTarget_targetDensity, "SortTarget_TargetDensities", reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, sortTarget_pressureMultiplier, "SortTarget_PressureMultipliers", reorderKernel, copybackKernel);
-			ComputeHelper.SetBuffer(compute, sortTarget_viscosityStrength, "SortTarget_ViscosityStrengths", reorderKernel, copybackKernel);
+			ComputeHelper.SetBuffer(compute, sortTarget_ParticlePropertyBuffer, "SortTarget_ParticleProperties", reorderKernel, copybackKernel);
+            //ComputeHelper.SetBuffer(compute, sortTarget_restDensityVarBuffer, "SortTarget_RestDensitiesVar", pressureKernel, viscosityKernel, temperatureKernel);
 
 
-
-			compute.SetInt("numParticles", numParticles);
+            compute.SetInt("numParticles", numParticles);
 		}
 
 
@@ -184,7 +201,8 @@ namespace Seb.Fluid2D.Simulation
 			ComputeHelper.Dispatch(compute, numParticles, kernelIndex: densityKernel);
 			ComputeHelper.Dispatch(compute, numParticles, kernelIndex: pressureKernel);
 			ComputeHelper.Dispatch(compute, numParticles, kernelIndex: viscosityKernel);
-			ComputeHelper.Dispatch(compute, numParticles, kernelIndex: updatePositionKernel);
+			ComputeHelper.Dispatch(compute, numParticles, kernelIndex: temperatureKernel);
+            ComputeHelper.Dispatch(compute, numParticles, kernelIndex: updatePositionKernel);
 		}
 
 		void RunSpatial()
@@ -203,25 +221,24 @@ namespace Seb.Fluid2D.Simulation
 			compute.SetFloat("collisionDamping", collisionDamping);
 			compute.SetFloat("smoothingRadius", smoothingRadius);
 
+            //spawnData = spawner2D.GetSpawnData();
+            //particlePropertyBuffer.SetData(spawnData.particleProperties);
+            //ComputeHelper.SetBuffer(compute, particlePropertyBuffer, "ParticleProperties", pressureKernel, viscosityKernel, reorderKernel, copybackKernel);
 
-			//targetDensityBuffer.SetData(spawnData.targetDensities);
-			//pressureMultiplierBuffer.SetData(spawnData.pressureMultipliers);
-			//viscosityStrengthBuffer.SetData(spawnData.viscosityStrengths);
-
-			//ComputeHelper.SetBuffer(compute, targetDensityBuffer, "TargetDensities", pressureKernel);
-			//ComputeHelper.SetBuffer(compute, pressureMultiplierBuffer, "PressureMultipliers", pressureKernel);
-			//ComputeHelper.SetBuffer(compute, viscosityStrengthBuffer, "ViscosityStrengths", viscosityKernel);
+            //ComputeHelper.Dispatch(compute, numParticles, kernelIndex: reorderKernel);
+            //ComputeHelper.Dispatch(compute, numParticles, kernelIndex: copybackKernel);
 
 
-			//compute.SetFloat("targetDensity", targetDensity);
-			//compute.SetFloat("pressureMultiplier", pressureMultiplier);
-			//compute.SetFloat("nearPressureMultiplier", nearPressureMultiplier);
-			//compute.SetFloat("viscosityStrength", viscosityStrength);
-			compute.SetVector("boundsSize", boundsSize);
+            compute.SetVector("boundsSize", boundsSize);
 			compute.SetVector("obstacleSize", obstacleSize);
 			compute.SetVector("obstacleCentre", obstacleCentre);
 
-			compute.SetFloat("Poly6ScalingFactor", 4 / (Mathf.PI * Mathf.Pow(smoothingRadius, 8)));
+
+			compute.SetVector("heatSourcePosition", heatSourcePosition);
+			compute.SetFloat("heatSourceTemperature", heatSourceTemperature);
+			compute.SetFloat("heatSourceRadius", heatSourceRadius);
+
+            compute.SetFloat("Poly6ScalingFactor", 4 / (Mathf.PI * Mathf.Pow(smoothingRadius, 8)));
 			compute.SetFloat("SpikyPow3ScalingFactor", 10 / (Mathf.PI * Mathf.Pow(smoothingRadius, 5)));
 			compute.SetFloat("SpikyPow2ScalingFactor", 6 / (Mathf.PI * Mathf.Pow(smoothingRadius, 4)));
 			compute.SetFloat("SpikyPow3DerivativeScalingFactor", 30 / (Mathf.Pow(smoothingRadius, 5) * Mathf.PI));
@@ -250,11 +267,10 @@ namespace Seb.Fluid2D.Simulation
 			positionBuffer.SetData(allPoints);
 			predictedPositionBuffer.SetData(allPoints);
 			velocityBuffer.SetData(spawnData.velocities);
+			particlePropertyBuffer.SetData(spawnData.particleProperties);
 
-			targetDensityBuffer.SetData(spawnData.targetDensities);
-			pressureMultiplierBuffer.SetData(spawnData.pressureMultipliers);
-			viscosityStrengthBuffer.SetData(spawnData.viscosityStrengths);
-		}
+
+        }
 
 		void HandleInput()
 		{
@@ -283,8 +299,9 @@ namespace Seb.Fluid2D.Simulation
 		void OnDestroy()
 		{
 			ComputeHelper.Release(positionBuffer, predictedPositionBuffer, velocityBuffer, 
-			densityBuffer, targetDensityBuffer, pressureMultiplierBuffer, viscosityStrengthBuffer,
-			sortTarget_Position, sortTarget_Velocity, sortTarget_PredicitedPosition);
+			densityBuffer, particlePropertyBuffer,
+			sortTarget_Position, sortTarget_Velocity, sortTarget_PredicitedPosition,
+			sortTarget_ParticlePropertyBuffer);
 			spatialHash.Release();
 		}
 

@@ -9,7 +9,7 @@ public class Spawner2DMultiphase : MonoBehaviour
 	public int numberOfPhases;
 	
 
-	public ParticleProperties[] particleProperties;
+	public ParticleProperty[] particleProperties;
 
 	public Vector2 initialVelocity;
 	public float jitterStr;
@@ -27,10 +27,8 @@ public class Spawner2DMultiphase : MonoBehaviour
 		List<float2> allVelocities = new();
 		List<int> allIndices = new();
 
-
-		List<float> allTargetDensities = new();
-		List<float2> allPressureMultipliers = new();
-		List<float> allViscosityStrengths = new();
+		List<ParticleProperty> allParticleProperties = new();
+		
 
 		for (int regionIndex = 0; regionIndex < spawnRegions.Length; regionIndex++)
 		{
@@ -45,10 +43,9 @@ public class Spawner2DMultiphase : MonoBehaviour
 				allPoints.Add(points[i] + jitter);
 				allVelocities.Add(initialVelocity);
 				allIndices.Add(regionIndex);
-				allTargetDensities.Add(particleProperties[regionIndex].targetDensity);
-				allPressureMultipliers.Add(new float2(particleProperties[regionIndex].pressureMultiplier, particleProperties[regionIndex].nearPressureMultiplier));
-				allViscosityStrengths.Add(particleProperties[regionIndex].viscosityStrength);
-			}
+				allParticleProperties.Add(particleProperties[regionIndex]);
+                
+            }
 		}
 
 		ParticleSpawnData data = new()
@@ -56,10 +53,10 @@ public class Spawner2DMultiphase : MonoBehaviour
 			positions = allPoints.ToArray(),
 			velocities = allVelocities.ToArray(),
 			spawnIndices = allIndices.ToArray(),
-			targetDensities = allTargetDensities.ToArray(),
-			pressureMultipliers = allPressureMultipliers.ToArray(),
-			viscosityStrengths = allViscosityStrengths.ToArray()
-		};
+			particleProperties = allParticleProperties.ToArray(),
+
+
+        };
 
 		return data;
 	}
@@ -108,22 +105,20 @@ public class Spawner2DMultiphase : MonoBehaviour
 		public float2[] positions;
 		public float2[] velocities;
 		public int[] spawnIndices;
+		public ParticleProperty[] particleProperties;
 
-		public float[] targetDensities;
-		public float2[] pressureMultipliers;
-		public float[] viscosityStrengths;
+		public float[] restDensitiesVar;
 
 		public ParticleSpawnData(int num)
 		{
 			positions = new float2[num];
 			velocities = new float2[num];
 			spawnIndices = new int[num];
-			targetDensities = new float[num];
+			particleProperties = new ParticleProperty[num];
+			restDensitiesVar = new float[num]; ;
 
-			pressureMultipliers = new float2[num];
-			viscosityStrengths = new float[num];
 
-		}
+        }
 	}
 
 [System.Serializable]
@@ -136,14 +131,14 @@ public class Spawner2DMultiphase : MonoBehaviour
 
 
 
-[System.Serializable]
-	public struct ParticleProperties
-	{
-		public float targetDensity;
-		public float pressureMultiplier;
-		public float nearPressureMultiplier;
-		public float viscosityStrength;
-	}
+//[System.Serializable]
+	//public struct ParticleProperties
+	//{
+	//	public float restDensity;
+	//	public float pressureMultiplier;
+	//	public float nearPressureMultiplier;
+	//	public float viscosityStrength;
+	//}
 	void OnValidate()
 	{
 		spawnParticleCount = 0;

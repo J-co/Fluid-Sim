@@ -12,7 +12,7 @@ namespace Seb.Fluid2D.Rendering
 		public float scale;
 		public Gradient colourMap;
 		public int gradientResolution;
-		public float velocityDisplayMax;
+		public float displayMax;
 
 		Material material;
 		ComputeBuffer argsBuffer;
@@ -20,7 +20,19 @@ namespace Seb.Fluid2D.Rendering
 		Texture2D gradientTexture;
 		bool needsUpdate;
 
-		void Start()
+
+        public enum SelectedProperty
+        {
+            Density,
+            Velocity,
+            Pressure,
+            Temperature,
+			Colour
+        }
+
+        public SelectedProperty selectedProperty;
+
+        void Start()
 		{
 			material = new Material(shader);
 		}
@@ -38,12 +50,11 @@ namespace Seb.Fluid2D.Rendering
 		{
 			
 			material.SetBuffer("Positions2D", sim.positionBuffer);
+
 			material.SetBuffer("Velocities", sim.velocityBuffer);
 			material.SetBuffer("DensityData", sim.densityBuffer);
 
-			material.SetBuffer("TargetDensities", sim.targetDensityBuffer);
-			material.SetBuffer("PressureMultipliers", sim.pressureMultiplierBuffer);
-			material.SetBuffer("ViscosityStrengths", sim.viscosityStrengthBuffer);
+			material.SetBuffer("ParticleProperties", sim.particlePropertyBuffer);
 
 			ComputeHelper.CreateArgsBuffer(ref argsBuffer, mesh, sim.positionBuffer.count);
 			bounds = new Bounds(Vector3.zero, Vector3.one * 10000);
@@ -55,8 +66,9 @@ namespace Seb.Fluid2D.Rendering
 				material.SetTexture("ColourMap", gradientTexture);
 
 				material.SetFloat("scale", scale);
-				material.SetFloat("velocityMax", velocityDisplayMax);
-			}
+				material.SetFloat("displayMax", displayMax);
+				material.SetInt("displayProperty", (int)selectedProperty);
+            }
 		}
 
 		public static void TextureFromGradient(ref Texture2D texture, int width, Gradient gradient, FilterMode filterMode = FilterMode.Bilinear)
